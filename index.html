@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17324d">
+<title>《波斯市場》音樂架構排列遊戲</title>
+<style>
+:root{--navy:#17324d;--blue:#2878a8;--gold:#e6a23c;--paper:#fffdf7;--bg:#f2eee5}
+*{box-sizing:border-box}
+body{margin:0;padding:22px 14px 40px;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:var(--bg);color:#243342}
+main{max-width:900px;margin:auto}
+header{text-align:center;margin:8px 0 20px}
+h1{font-size:clamp(1.55rem,4vw,2.25rem);color:var(--navy);margin:0 0 8px}
+.subtitle{color:#647482;margin:0}
+.panel{background:var(--paper);border:1px solid #e6dfd1;border-radius:16px;padding:18px;margin:16px 0;box-shadow:0 5px 18px #23384a0c}
+.instructions{line-height:1.8;background:#edf5f7;border-left:4px solid var(--blue);padding:12px 15px;border-radius:8px}
+h2{font-size:1.12rem;margin:0 0 12px;color:var(--navy)}
+.hint{font-size:.93rem;color:#657482;margin:0 0 13px}
+.characters{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.character{border:2px solid transparent;border-radius:999px;background:var(--blue);color:white;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
+.character.selected{background:var(--gold);color:#2d2a22;border-color:#9c6718;outline:3px solid #e6a23c44}
+.character:focus-visible,.slot:focus-visible,button:focus-visible{outline:3px solid #f0b44c;outline-offset:3px}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.slot-wrapper{text-align:center;min-width:0}
+.slot-number{display:block;font-size:.86rem;font-weight:700;color:#657482;margin-bottom:6px}
+.slot{width:100%;min-height:58px;border:2px dashed #b7c1c8;border-radius:10px;background:#f4f6f7;color:var(--navy);font:inherit;font-weight:700;padding:8px 5px;cursor:pointer;touch-action:manipulation;overflow-wrap:anywhere}
+.slot.filled{border-style:solid;border-color:#8aa2b2;background:#eaf1f5}
+.slot.correct{background:#d8f1df;border-color:#27834a;color:#155d30}
+.slot.incorrect{background:#f9dddd;border-color:#c74747;color:#8b2020}
+.controls{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+button.action{border:0;border-radius:9px;padding:12px 22px;font:inherit;font-weight:700;cursor:pointer}
+#check-btn{background:var(--gold);color:#342710}
+#reset-btn{background:#dfe5e8;color:#344653}
+#status{text-align:center;min-height:1.5em;font-weight:700;margin:14px 0 0;color:var(--navy)}
+footer{text-align:center;color:#7b858c;font-size:.82rem;margin-top:20px}
+@media(max-width:520px){body{padding:14px 10px 28px}.panel{padding:14px}.characters{gap:8px}.character{padding:11px 13px;font-size:.95rem}.slots{grid-template-columns:repeat(2,minmax(0,1fr))}.slot{min-height:54px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>《波斯市場》音樂架構排列遊戲</h1>
+<p class="subtitle">聆聽音樂，排列市場中的角色與段落</p>
+</header>
+<section class="panel instructions">
+<strong>📝 遊戲說明</strong><br>
+1. 先選擇上方的角色，再點選下方對應的音樂段落空格。也可以使用電腦拖曳。<br>
+2. 角色可以重複使用；要清除某個空格，再點一下該空格即可。<br>
+3. 排滿 11 個空格後，點擊「檢查答案」。綠色代表正確，紅色代表錯誤。
+</section>
+<section class="panel">
+<h2>角色區</h2>
+<p class="hint" id="selection-hint">請先選擇一個角色，再點選要填入的段落。</p>
+<div class="characters" id="characters">
+<button class="character" type="button" draggable="true" data-role="吹蛇人">吹蛇人</button>
+<button class="character" type="button" draggable="true" data-role="雜耍魔術師">雜耍魔術師</button>
+<button class="character" type="button" draggable="true" data-role="公主">公主</button>
+<button class="character" type="button" draggable="true" data-role="乞丐">乞丐</button>
+<button class="character" type="button" draggable="true" data-role="駱駝商隊">駱駝商隊</button>
+<button class="character" type="button" draggable="true" data-role="酋長">酋長</button>
+</div>
+</section>
+<section class="panel">
+<h2>音樂段落順序</h2>
+<div class="slots" id="slots-container"></div>
+<div class="controls">
+<button class="action" id="check-btn" type="button">檢查答案</button>
+<button class="action" id="reset-btn" type="button">重新開始</button>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+</section>
+<footer>教學互動活動｜可使用手機、平板或電腦操作</footer>
+</main>
+<script>
+const correctSequence = [
+  "駱駝商隊", "乞丐", "公主", "雜耍魔術師",
+  "吹蛇人", "酋長", "乞丐", "公主",
+  "駱駝商隊", "公主", "駱駝商隊"
+];
+const slotsContainer = document.getElementById('slots-container');
+const characters = [...document.querySelectorAll('.character')];
+let selectedRole = '';
+let draggedRole = '';
+const slots = [];
+for (let i = 0; i < correctSequence.length; i++) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'slot-wrapper';
+  const number = document.createElement('span');
+  number.className = 'slot-number';
+  number.textContent = `段落 ${i + 1}`;
+  const slot = document.createElement('button');
+  slot.type = 'button';
+  slot.className = 'slot';
+  slot.dataset.index = i;
+  slot.setAttribute('aria-label', `段落 ${i + 1}，尚未選擇角色`);
+  slot.addEventListener('click', () => {
+    if (selectedRole) {
+      setSlot(slot, selectedRole);
+    } else if (slot.dataset.filledRole) {
+      clearSlot(slot);
+    } else {
+      document.getElementById('status').textContent = '請先從角色區選擇一個角色。';
+    }
+  });
+  slot.addEventListener('dragover', e => e.preventDefault());
+  slot.addEventListener('drop', e => {
+    e.preventDefault();
+    if (draggedRole) setSlot(slot, draggedRole);
+  });
+  wrapper.append(number, slot);
+  slotsContainer.append(wrapper);
+  slots.push(slot);
+}
+function setSlot(slot, role) {
+  slot.textContent = role;
+  slot.dataset.filledRole = role;
+  slot.classList.add('filled');
+  slot.classList.remove('correct', 'incorrect');
+  slot.setAttribute('aria-label', `段落 ${Number(slot.dataset.index)+1}，${role}；點擊可清除`);
+  document.getElementById('status').textContent = '';
+}
+function clearSlot(slot) {
+  slot.textContent = '';
+  delete slot.dataset.filledRole;
+  slot.classList.remove('filled', 'correct', 'incorrect');
+  slot.setAttribute('aria-label', `段落 ${Number(slot.dataset.index)+1}，尚未選擇角色`);
+}
+characters.forEach(char => {
+  char.addEventListener('click', () => {
+    selectedRole = char.dataset.role;
+    characters.forEach(c => c.classList.toggle('selected', c === char));
+    document.getElementById('selection-hint').textContent = `目前選擇：${selectedRole}。接著點選下方段落。`;
+    document.getElementById('status').textContent = '';
+  });
+  char.addEventListener('dragstart', e => {
+    draggedRole = char.dataset.role;
+    e.dataTransfer.setData('text/plain', draggedRole);
+  });
+  char.addEventListener('dragend', () => { draggedRole = ''; });
+});
+document.getElementById('check-btn').addEventListener('click', () => {
+  const missing = slots.some(slot => !slot.dataset.filledRole);
+  if (missing) {
+    document.getElementById('status').textContent = '請先將 11 個段落都填滿，再檢查答案喔！';
+    return;
+  }
+  let score = 0;
+  slots.forEach((slot, index) => {
+    const correct = slot.dataset.filledRole === correctSequence[index];
+    slot.classList.toggle('correct', correct);
+    slot.classList.toggle('incorrect', !correct);
+    if (correct) score++;
+  });
+  document.getElementById('status').textContent = `答對 ${score} / 11 題！${score === 11 ? ' 太棒了，全部正確！' : ' 可以調整紅色段落後再檢查。'}`;
+});
+document.getElementById('reset-btn').addEventListener('click', () => {
+  slots.forEach(clearSlot);
+  selectedRole = '';
+  characters.forEach(c => c.classList.remove('selected'));
+  document.getElementById('selection-hint').textContent = '請先選擇一個角色，再點選要填入的段落。';
+  document.getElementById('status').textContent = '已重新開始。';
+});
+</script>
+</body>
+</html>
